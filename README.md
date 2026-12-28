@@ -43,7 +43,7 @@ curl http://localhost:8080/chat \
 |---|---|---|
 | `messages` | required | List of `role` (`system`, `user`, `assistant`) and `content` |
 | `max_tokens` | 256 | 1 to 2048 |
-| `temperature` | 0.7 | 0 to 2; 0 always picks the most likely token |
+| `temperature` | 0.7 | 0 to 2; below 0.01 always picks the most likely token |
 | `stream` | false | true sends the reply as it is generated |
 
 ### Streaming
@@ -58,7 +58,7 @@ The reply arrives as server-sent events. Each `data:` line holds JSON with a pie
 
 ### Good to know
 
-The server keeps no history, so send earlier messages again to continue a conversation. It generates one reply at a time; other requests wait.
+The server keeps no history, so send earlier messages again to continue a conversation. It generates one reply at a time; other requests wait. When too many are waiting, it answers with status 503; try again later. Control tokens such as `<|im_start|>` in messages are treated as plain text.
 
 ## Settings
 
@@ -66,6 +66,8 @@ The server keeps no history, so send earlier messages again to continue a conver
 |---|---|---|
 | `MAX_INPUT_TOKENS` | 4096 | Longest accepted prompt |
 | `MODEL_REVISION` | pinned commit | Model version to download |
+| `MAX_BODY_BYTES` | 262144 | Largest accepted request body |
+| `MAX_PENDING_REQUESTS` | 8 | Requests that can run or wait at once |
 
 ## Security
 

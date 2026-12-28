@@ -2,3 +2,4 @@ fastapi==0.169.1
 uvicorn==0.58.0
 transformers==5.27.1
 torch==2.16.0
+setuptools==84.1.0  # needed by torch; pinned for security fixes
