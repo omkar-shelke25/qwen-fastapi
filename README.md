@@ -134,6 +134,29 @@ kubectl taint nodes <node-name> nvidia.com/gpu=present:NoSchedule-
 
 The model is stored in the `qwen-models` volume, so later starts do not download it again. The app runs as user 1000, and `fsGroup` gives it write access to the volume. Storage that ignores `fsGroup`, such as some NFS volumes, must already be writable for that user or group.
 
+#### Look at the model files
+
+```bash
+kubectl -n qwen-3b exec deploy/qwen-llm-3b -- du -sh /models      # about 3 GB when complete
+kubectl -n qwen-3b exec deploy/qwen-llm-3b -- sh -c 'ls -lhL /models/hub/models--Qwen--Qwen2.5-1.5B-Instruct/snapshots/*/'
+kubectl -n qwen-3b exec -it deploy/qwen-llm-3b -- bash            # open a shell; needs -it
+```
+
+| File | Size | Purpose |
+|---|---|---|
+| `model.safetensors` | 3.1 GB | Model weights |
+| `config.json` | 660 B | Model architecture, such as the number and size of layers |
+| `generation_config.json` | 242 B | Default generation settings and stop tokens |
+| `tokenizer.json` | 7 MB | Complete tokenizer: turns text into tokens and back |
+| `tokenizer_config.json` | 7 KB | Tokenizer settings and the chat template |
+| `vocab.json` | 2.8 MB | Token list |
+| `merges.txt` | 1.7 MB | Rules for joining characters into tokens |
+
+Inside `/models/hub/models--Qwen--Qwen2.5-1.5B-Instruct`:
+
+- `snapshots/<commit>/` has the files under their normal names, as links.
+- `blobs/` has the content, named by hash. The weights here are another link, to the shared `/models/hub/blobs` folder, so this folder looks only about 11 MB in size.
+
 The manifests use the `latest` and `latest-gpu` tags. To get a newer image, restart the Deployment:
 
 ```bash
