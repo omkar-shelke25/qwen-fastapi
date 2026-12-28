@@ -36,7 +36,7 @@ docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models 
 
 ### Prebuilt image
 
-GitHub Actions builds the image (linux/amd64) on every push to `main` and publishes it to GitHub Container Registry. To use it instead of building:
+GitHub Actions builds the image (linux/amd64) on every push to `main`, except pushes that change only `k8s/`, and publishes it to GitHub Container Registry. To use it instead of building:
 
 ```bash
 docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models ghcr.io/omkar-shelke25/qwen-fastapi:latest
@@ -45,6 +45,53 @@ docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models 
 To use a Hugging Face token, add `-e HF_TOKEN` before the image name, as shown above.
 
 Pushing a tag such as `v1.0.0` also publishes version `1.0.0`. Pull requests are built but not published.
+
+## Deploy to Kubernetes
+
+The manifests in `k8s/` run the prebuilt image:
+
+| File | Creates |
+|---|---|
+| `k8s/deployment.yaml` | Deployment `qwen-llm-3b` with one replica |
+| `k8s/service.yaml` | Service `qwen-llm` (`ClusterIP`), port 80 to container port 8080 |
+
+You need a cluster with a linux/amd64 node that has about 5 GB of free disk space and at least 4 GB of free memory.
+
+Create the namespace and the token secret first. The manifests do not include them, and the pod does not start without the secret:
+
+```bash
+export HF_TOKEN=hf_...   # a read token from https://huggingface.co/settings/tokens
+kubectl create namespace qwen-3b
+kubectl -n qwen-3b create secret generic huggingface-secret --from-literal=HF_TOKEN="$HF_TOKEN"
+```
+
+Then deploy:
+
+```bash
+kubectl apply -f k8s/
+kubectl -n qwen-3b get pods -w                    # wait for READY 1/1
+kubectl -n qwen-3b logs -f deploy/qwen-llm-3b     # server log
+```
+
+The first start downloads about 3 GB, so the pod can stay at `0/1` for several minutes. The Service sends requests to the pod only after `/health` responds.
+
+The Service is reachable only inside the cluster, at `http://qwen-llm.qwen-3b.svc.cluster.local`. To use it from your machine, forward a port and then follow [Use](#use):
+
+```bash
+kubectl -n qwen-3b port-forward svc/qwen-llm 8080:80
+```
+
+The model is stored in `/qwen-data` on the node, so later starts on the same node do not download it again. A pod on another node downloads its own copy.
+
+The manifest uses the `latest` tag. To get a newer image, restart the Deployment:
+
+```bash
+kubectl -n qwen-3b rollout restart deploy/qwen-llm-3b
+```
+
+To remove the Deployment and Service, run `kubectl delete -f k8s/`. This keeps the namespace, the secret and the model files on the node.
+
+Despite the names `qwen-llm-3b` and `qwen-3b`, the app serves the 1.5B model.
 
 ## Use
 

@@ -51,3 +51,10 @@ spec:
               mountPath: /models
           ports:
             - containerPort: 8080
+          # Fails until the model is loaded, so the Service sends no requests before then.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
