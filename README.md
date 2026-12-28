@@ -1,5 +1,10 @@
 # qwen-fastapi
 
+[![Hugging Face model](https://img.shields.io/badge/Hugging%20Face-Qwen2.5--1.5B--Instruct-FFD21E?logo=huggingface&logoColor=FFD21E)](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Docker image](https://img.shields.io/badge/Docker-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/omkar-shelke25/qwen-fastapi/pkgs/container/qwen-fastapi)
+[![Docker image build](https://github.com/omkar-shelke25/qwen-fastapi/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/omkar-shelke25/qwen-fastapi/actions/workflows/docker.yml)
+
 A small FastAPI server that downloads [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) and serves it on port 8080.
 
 ## Run
