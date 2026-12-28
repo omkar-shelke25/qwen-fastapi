@@ -13,6 +13,17 @@ docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models 
 
 The first start downloads about 3 GB. The `qwen-models` volume keeps the model for later starts. The server answers only after the model has loaded; follow progress with `docker logs -f qwen-fastapi`.
 
+### Hugging Face token (optional)
+
+The model is public, so no token is needed. Without one, the log shows a warning about unauthenticated requests; it is not an error. A token gives higher rate limits and can make the first download faster. Pass it when you start the container:
+
+```bash
+export HF_TOKEN=hf_...   # a read token from https://huggingface.co/settings/tokens
+docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models -e HF_TOKEN qwen-fastapi
+```
+
+`-e HF_TOKEN` without a value copies the variable from your shell. Do not put the token in the Dockerfile or commit it. Anyone who can run `docker inspect` on the host can read it.
+
 ### Prebuilt image
 
 GitHub Actions builds the image (linux/amd64) on every push to `main` and publishes it to GitHub Container Registry. To use it instead of building:
@@ -64,6 +75,7 @@ The server keeps no history, so send earlier messages again to continue a conver
 
 | Environment variable | Default | Purpose |
 |---|---|---|
+| `HF_TOKEN` | not set | Hugging Face token for downloading the model |
 | `MAX_INPUT_TOKENS` | 4096 | Longest accepted prompt |
 | `MODEL_REVISION` | pinned commit | Model version to download |
 
