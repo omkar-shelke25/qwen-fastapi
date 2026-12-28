@@ -1,0 +1,49 @@
+# qwen-fastapi
+
+A small FastAPI server that downloads [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) and serves it on port 8080.
+
+## Run
+
+You need Docker, about 5 GB of free disk space and at least 4 GB of free memory. The image runs on CPU; no GPU is needed.
+
+```bash
+docker build -t qwen-fastapi .
+docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models qwen-fastapi
+```
+
+The first start downloads about 3 GB. The `qwen-models` volume keeps the model for later starts. The server answers only after the model has loaded; follow progress with `docker logs -f qwen-fastapi`.
+
+## Use
+
+```bash
+curl http://localhost:8080/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "What is Kubernetes?"}]}'
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /chat` | Send messages and get a reply |
+| `GET /health` | Check that the model is loaded |
+| `GET /docs` | Try the API in a browser |
+
+`POST /chat` fields:
+
+| Field | Default | Notes |
+|---|---|---|
+| `messages` | required | List of `role` (`system`, `user`, `assistant`) and `content` |
+| `max_tokens` | 256 | 1 to 2048 |
+| `temperature` | 0.7 | 0 to 2; 0 always picks the most likely token |
+
+The server keeps no history, so send earlier messages again to continue a conversation. It generates one reply at a time; other requests wait.
+
+## Settings
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `MAX_INPUT_TOKENS` | 4096 | Longest accepted prompt |
+| `MODEL_REVISION` | pinned commit | Model version to download |
+
+## Security
+
+The API has no authentication. The command above makes it reachable only from the same machine. Put it behind a proxy with authentication before exposing it to a network.
