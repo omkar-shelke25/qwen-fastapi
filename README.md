@@ -11,11 +11,16 @@ docker build -t qwen-fastapi .
 docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models qwen-fastapi
 ```
 
-The first start downloads about 3 GB. The `qwen-models` volume keeps the model for later starts. The server answers only after the model has loaded; follow progress with `docker logs -f qwen-fastapi`.
+The first start downloads about 3 GB. The `qwen-models` volume keeps the model for later starts. This can take several minutes, and the log shows no progress while it runs. The server answers only after the log says `Application startup complete`:
+
+```bash
+docker logs -f qwen-fastapi                  # wait for "Application startup complete"
+docker exec qwen-fastapi du -sh /models      # the size grows to about 3 GB during the download
+```
 
 ### Hugging Face token (optional)
 
-The model is public, so no token is needed. Without one, the log shows a warning about unauthenticated requests; it is not an error. A token gives higher rate limits and can make the first download faster. Pass it when you start the container:
+The model is public, so no token is needed. Without one, the log shows a warning about unauthenticated requests; it is not an error. A token gives higher rate limits, but the download is not always faster. Pass it when you start the container:
 
 ```bash
 export HF_TOKEN=hf_...   # a read token from https://huggingface.co/settings/tokens
@@ -31,6 +36,8 @@ GitHub Actions builds the image (linux/amd64) on every push to `main` and publis
 ```bash
 docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models ghcr.io/omkar-shelke25/qwen-fastapi:latest
 ```
+
+To use a Hugging Face token, add `-e HF_TOKEN` before the image name, as shown above.
 
 Pushing a tag such as `v1.0.0` also publishes version `1.0.0`. Pull requests are built but not published.
 
