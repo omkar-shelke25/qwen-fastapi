@@ -7,6 +7,9 @@ metadata:
     app: qwen-llm
 spec:
   replicas: 1
+  # Stop the old pod first: it holds the model volume and, in the GPU version, the GPU.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: qwen-llm
@@ -15,32 +18,22 @@ spec:
       labels:
         app: qwen-llm
     spec:
+      # 1000 is the app user in the image. fsGroup makes the volume writable for it.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       volumes:
         - name: qwen-model-data
-          hostPath:
-            path: /qwen-data
-            type: DirectoryOrCreate
-
-      initContainers:
-        - name: fix-model-permissions
-          image: busybox:1.36
-          command:
-            - sh
-            - -c
-            # Create hub first so that chmod also covers it; the app does not run as root.
-            - mkdir -p /models/hub && chmod -R 777 /models
-          volumeMounts:
-            - name: qwen-model-data
-              mountPath: /models
-
+          persistentVolumeClaim:
+            claimName: qwen-models
       containers:
         - name: qwen-fastapi
           image: ghcr.io/omkar-shelke25/qwen-fastapi:latest
+          imagePullPolicy: Always
           env:
-            - name: HF_HOME
-              value: /models
-            - name: HF_HUB_CACHE
-              value: /models/hub
             - name: HF_TOKEN
               valueFrom:
                 secretKeyRef:

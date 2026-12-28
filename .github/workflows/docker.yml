@@ -41,16 +41,33 @@ jobs:
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
 
-  build:
+  image:
     needs: changes
-    # A skipped job satisfies the required check. Build unless only k8s/ is known to have changed.
+    # Build unless only k8s/ is known to have changed.
     if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: cpu
+            torch: cpu
+            suffix: ""
+            cache-to: type=gha,mode=max,scope=cpu
+          # Not cached: the CUDA layers would fill the repository's cache quota.
+          - variant: gpu
+            torch: cu132
+            suffix: -gpu
+            cache-to: ""
     steps:
+      - name: Free disk space for the CUDA image
+        if: matrix.variant == 'gpu'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -62,9 +79,10 @@ jobs:
         with:
           context: .
           load: true
+          build-args: TORCH_VARIANT=${{ matrix.torch }}
           tags: qwen-fastapi:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.variant }}
+          cache-to: ${{ matrix.cache-to }}
 
       # Checks that the app and its dependencies import; does not download the model.
       - name: Check that the app loads
@@ -75,6 +93,8 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: |
+            suffix=${{ matrix.suffix }},onlatest=true
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha
@@ -94,6 +114,24 @@ jobs:
         with:
           context: .
           push: true
+          build-args: TORCH_VARIANT=${{ matrix.torch }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ matrix.variant }}
+
+  # The check that main requires. It passes when both images built or the build was not needed.
+  build:
+    needs: [changes, image]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the image builds
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          IMAGE: ${{ needs.image.result }}
+          BUILD_NEEDED: ${{ needs.changes.outputs.build }}
+        run: |
+          echo "changes=$CHANGES image=$IMAGE build_needed=$BUILD_NEEDED"
+          [ "$IMAGE" = success ] || { [ "$IMAGE" = skipped ] && [ "$BUILD_NEEDED" = false ]; }

@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-llm-3b
+  namespace: qwen-3b
+spec:
+  template:
+    spec:
+      # GPU nodes often carry this taint to keep other pods away.
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: qwen-fastapi
+          env:
+            - name: DEVICE
+              value: cuda
+          # Schedules the pod on a node with a free GPU and gives the container access to it.
+          resources:
+            limits:
+              nvidia.com/gpu: 1

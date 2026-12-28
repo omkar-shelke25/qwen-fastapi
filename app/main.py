@@ -33,7 +33,28 @@ MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", "262144"))
 MAX_PENDING_REQUESTS = int(os.getenv("MAX_PENDING_REQUESTS", "8"))
 # Dividing by a temperature close to 0 overflows, so lower values pick the most likely token.
 MIN_TEMPERATURE = 0.01
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def choose_device(requested: str) -> str:
+    """Turn the DEVICE setting into "cpu" or "cuda"; never replace a requested GPU with the CPU."""
+    requested = requested.strip().lower() or "auto"
+    if requested not in ("auto", "cpu", "cuda", "gpu"):
+        raise RuntimeError(f"DEVICE must be auto, cpu or cuda, not {requested!r}.")
+    if requested == "cpu":
+        return "cpu"
+    if torch.cuda.is_available():
+        return "cuda"
+    if requested == "auto":
+        return "cpu"
+    if torch.version.cuda is None:
+        raise RuntimeError("DEVICE=cuda needs the GPU image; this one has CPU-only PyTorch.")
+    raise RuntimeError(
+        "DEVICE=cuda, but no usable GPU was found. Check that the container was given a GPU "
+        f"and that the NVIDIA driver supports CUDA {torch.version.cuda}."
+    )
+
+
+DEVICE = choose_device(os.getenv("DEVICE", "auto"))
 
 # Generate one reply at a time so parallel requests cannot exhaust memory.
 generate_lock = threading.Lock()

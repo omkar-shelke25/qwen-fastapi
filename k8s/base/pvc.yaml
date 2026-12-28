@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qwen-models
+  namespace: qwen-3b
+  labels:
+    app: qwen-llm
+spec:
+  # Uses the cluster's default StorageClass.
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
