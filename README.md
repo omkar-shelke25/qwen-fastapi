@@ -13,6 +13,16 @@ docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models 
 
 The first start downloads about 3 GB. The `qwen-models` volume keeps the model for later starts. The server answers only after the model has loaded; follow progress with `docker logs -f qwen-fastapi`.
 
+### Prebuilt image
+
+GitHub Actions builds the image (linux/amd64) on every push to `main` and publishes it to GitHub Container Registry. To use it instead of building:
+
+```bash
+docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models ghcr.io/omkar-shelke25/qwen-fastapi:latest
+```
+
+Pushing a tag such as `v1.0.0` also publishes version `1.0.0`. Pull requests are built but not published.
+
 ## Use
 
 ```bash
