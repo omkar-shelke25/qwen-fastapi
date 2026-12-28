@@ -34,6 +34,19 @@ curl http://localhost:8080/chat \
 | `messages` | required | List of `role` (`system`, `user`, `assistant`) and `content` |
 | `max_tokens` | 256 | 1 to 2048 |
 | `temperature` | 0.7 | 0 to 2; 0 always picks the most likely token |
+| `stream` | false | true sends the reply as it is generated |
+
+### Streaming
+
+```bash
+curl -N http://localhost:8080/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "What is Kubernetes?"}], "stream": true}'
+```
+
+The reply arrives as server-sent events. Each `data:` line holds JSON with a piece of `text`. The last one holds `finish_reason` and the token counts, or `error` if generation failed. Generation stops if the client disconnects.
+
+### Good to know
 
 The server keeps no history, so send earlier messages again to continue a conversation. It generates one reply at a time; other requests wait.
 
