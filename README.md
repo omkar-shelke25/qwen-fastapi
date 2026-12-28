@@ -102,6 +102,36 @@ kubectl -n qwen-3b port-forward svc/qwen-llm 8080:80
 
 If the GPU pod stays `Pending`, run `kubectl -n qwen-3b describe pod`. `Insufficient nvidia.com/gpu` means that no node offers a free GPU, often because the device plugin is missing.
 
+### GPU node taints (optional)
+
+A taint keeps other pods off a GPU node. It is not required: without one, `k8s/gpu` works as it is. To add it:
+
+```bash
+kubectl taint nodes <node-name> nvidia.com/gpu=present:NoSchedule
+```
+
+`k8s/gpu/device.yaml` already has the matching toleration, so the pod can still run there:
+
+```yaml
+tolerations:
+  - key: nvidia.com/gpu
+    operator: Exists
+    effect: NoSchedule
+```
+
+The toleration only allows the pod on a tainted node. The `nvidia.com/gpu: 1` limit is what makes Kubernetes choose a node with a free GPU.
+
+Do not taint the only node of a cluster: new or restarted pods without the toleration, including system pods such as CoreDNS, can stay `Pending`. The NVIDIA device plugin also needs to tolerate the taint.
+
+To check for taints or remove this one:
+
+```bash
+kubectl describe node <node-name> | grep Taints
+kubectl taint nodes <node-name> nvidia.com/gpu=present:NoSchedule-
+```
+
+### Model storage and updates
+
 The model is stored in the `qwen-models` volume, so later starts do not download it again. The app runs as user 1000, and `fsGroup` gives it write access to the volume. Storage that ignores `fsGroup`, such as some NFS volumes, must already be writable for that user or group.
 
 The manifests use the `latest` and `latest-gpu` tags. To get a newer image, restart the Deployment:
