@@ -152,6 +152,31 @@ kubectl -n qwen-3b exec -it deploy/qwen-llm-3b -- bash            # open a shell
 | `vocab.json` | 2.8 MB | Token list |
 | `merges.txt` | 1.7 MB | Rules for joining characters into tokens |
 
+To read the files, open a shell in the pod and go to their folder:
+
+```bash
+kubectl -n qwen-3b exec -it deploy/qwen-llm-3b -- bash
+cd /models/hub/models--Qwen--Qwen2.5-1.5B-Instruct/snapshots/*/
+ls -lhL
+cat config.json                # also generation_config.json and tokenizer_config.json
+head -20 merges.txt
+head -c 500 vocab.json         # large file; also tokenizer.json
+```
+
+`model.safetensors` is binary, so do not use `cat` on it. List its first layers instead:
+
+```bash
+python -c "
+from safetensors import safe_open
+f = safe_open('model.safetensors', 'pt')
+names = list(f.keys())
+print(len(names), 'tensors')
+for n in names[:10]: print(n, f.get_slice(n).get_shape())
+"
+```
+
+You can also view the files [on Hugging Face](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/tree/989aa7980e4cf806f80c7fef2b1adb7bc71aa306), at the version that the app uses by default.
+
 Inside `/models/hub/models--Qwen--Qwen2.5-1.5B-Instruct`:
 
 - `snapshots/<commit>/` has the files under their normal names, as links.
