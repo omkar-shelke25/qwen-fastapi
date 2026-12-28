@@ -152,6 +152,15 @@ kubectl -n qwen-3b exec -it deploy/qwen-llm-3b -- bash            # open a shell
 | `vocab.json` | 2.8 MB | Token list |
 | `merges.txt` | 1.7 MB | Rules for joining characters into tokens |
 
+How a chat request uses them:
+
+1. `tokenizer_config.json` holds the chat template, which joins your messages into one text with markers such as `<|im_start|>user`.
+2. `tokenizer.json` splits that text into tokens and gives each one a number, for example `Hello` is 9707. `vocab.json` and `merges.txt` hold the same vocabulary and joining rules in an older format. In them, `Ġ` stands for a space.
+3. `config.json` describes the network that the weights fit into: 28 layers (`num_hidden_layers`), 1536 values per token (`hidden_size`) and a context of up to 32768 tokens (`max_position_embeddings`). The app accepts shorter prompts; see `MAX_INPUT_TOKENS` in [Settings](#settings).
+4. `model.safetensors` holds about 1.5 billion trained numbers, 2 bytes each. The app loads them into GPU or CPU memory and uses them to predict the next token, again and again.
+5. `generation_config.json` sets how each token is picked (`top_p`, `top_k`, `repetition_penalty`) and which tokens end the reply (`eos_token_id`). The `temperature` in a request replaces the one in this file.
+6. The tokenizer turns the new tokens back into text, which is the reply.
+
 To read the files, open a shell in the pod and go to their folder:
 
 ```bash
