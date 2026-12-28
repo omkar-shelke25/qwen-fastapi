@@ -9,7 +9,7 @@ A small FastAPI server that downloads [Qwen/Qwen2.5-1.5B-Instruct](https://huggi
 
 ## Run
 
-You need Docker, about 5 GB of free disk space and at least 4 GB of free memory. The image runs on CPU; no GPU is needed.
+You need Docker, about 5 GB of free disk space and at least 4 GB of free memory. This image runs on CPU; for an NVIDIA GPU, see [Run on a GPU](#run-on-a-gpu).
 
 ```bash
 docker build -t qwen-fastapi .
@@ -22,6 +22,24 @@ The first start downloads about 3 GB. The `qwen-models` volume keeps the model f
 docker logs -f qwen-fastapi                  # wait for "Application startup complete"
 docker exec qwen-fastapi du -sh /models      # the size grows to about 3 GB during the download
 ```
+
+### Run on a GPU
+
+The default image has CPU-only PyTorch, so it runs on the CPU even on a machine with a GPU. Build the GPU image instead. It is about 10 GB and needs an NVIDIA driver that supports CUDA 13.2 and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html):
+
+```bash
+docker build --build-arg TORCH_VARIANT=cu132 -t qwen-fastapi:gpu .
+docker run -d --name qwen-fastapi --gpus all -e DEVICE=cuda -p 127.0.0.1:8080:8080 -v qwen-models:/models qwen-fastapi:gpu
+curl http://localhost:8080/health      # "device": "cuda" once the model is loaded
+```
+
+`DEVICE` chooses where the model runs:
+
+| `DEVICE` | Result |
+|---|---|
+| `auto` (default) | GPU if one is usable, otherwise CPU |
+| `cpu` | Always CPU |
+| `cuda` (or `gpu`) | Always GPU; the server stops with an error if none is usable |
 
 ### Hugging Face token (optional)
 
@@ -36,7 +54,7 @@ docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models 
 
 ### Prebuilt image
 
-GitHub Actions builds the image (linux/amd64) on every push to `main`, except pushes that change only `k8s/`, and publishes it to GitHub Container Registry. To use it instead of building:
+GitHub Actions builds the CPU and GPU images (linux/amd64) on every push to `main`, except pushes that change only `k8s/`, and publishes them to GitHub Container Registry as `latest` and `latest-gpu`. To use the CPU image instead of building:
 
 ```bash
 docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models ghcr.io/omkar-shelke25/qwen-fastapi:latest
@@ -44,18 +62,19 @@ docker run -d --name qwen-fastapi -p 127.0.0.1:8080:8080 -v qwen-models:/models 
 
 To use a Hugging Face token, add `-e HF_TOKEN` before the image name, as shown above.
 
-Pushing a tag such as `v1.0.0` also publishes version `1.0.0`. Pull requests are built but not published.
+Pushing a tag such as `v1.0.0` also publishes versions `1.0.0` and `1.0.0-gpu`. Pull requests are built but not published.
 
 ## Deploy to Kubernetes
 
 The manifests in `k8s/` run the prebuilt image:
 
-| File | Creates |
+| Folder | Contents |
 |---|---|
-| `k8s/deployment.yaml` | Deployment `qwen-llm-3b` with one replica |
-| `k8s/service.yaml` | Service `qwen-llm` (`ClusterIP`), port 80 to container port 8080 |
+| `k8s/base` | Deployment `qwen-llm-3b` with one replica, Service `qwen-llm` (`ClusterIP`, port 80 to container port 8080) and a 10 GB volume claim `qwen-models` |
+| `k8s/cpu` | The base with `DEVICE=cpu` |
+| `k8s/gpu` | The base with `DEVICE=cuda`, the `latest-gpu` image and a request for one GPU |
 
-You need a cluster with a linux/amd64 node that has about 5 GB of free disk space and at least 4 GB of free memory.
+You need a cluster with a default StorageClass and a linux/amd64 node with at least 4 GB of free memory. The GPU version also needs a node with an NVIDIA GPU, a driver that supports CUDA 13.2, the [NVIDIA device plugin](https://github.com/NVIDIA/k8s-device-plugin) and about 15 GB of free disk space for the image.
 
 Create the namespace and the token secret first. The manifests do not include them, and the pod does not start without the secret:
 
@@ -65,10 +84,10 @@ kubectl create namespace qwen-3b
 kubectl -n qwen-3b create secret generic huggingface-secret --from-literal=HF_TOKEN="$HF_TOKEN"
 ```
 
-Then deploy:
+Then deploy one version. Apply the other folder later to switch:
 
 ```bash
-kubectl apply -f k8s/
+kubectl apply -k k8s/gpu                          # or k8s/cpu
 kubectl -n qwen-3b get pods -w                    # wait for READY 1/1
 kubectl -n qwen-3b logs -f deploy/qwen-llm-3b     # server log
 ```
@@ -81,15 +100,17 @@ The Service is reachable only inside the cluster, at `http://qwen-llm.qwen-3b.sv
 kubectl -n qwen-3b port-forward svc/qwen-llm 8080:80
 ```
 
-The model is stored in `/qwen-data` on the node, so later starts on the same node do not download it again. A pod on another node downloads its own copy.
+If the GPU pod stays `Pending`, run `kubectl -n qwen-3b describe pod`. `Insufficient nvidia.com/gpu` means that no node offers a free GPU, often because the device plugin is missing.
 
-The manifest uses the `latest` tag. To get a newer image, restart the Deployment:
+The model is stored in the `qwen-models` volume, so later starts do not download it again. The app runs as user 1000, and `fsGroup` gives it write access to the volume. Storage that ignores `fsGroup`, such as some NFS volumes, must already be writable for that user or group.
+
+The manifests use the `latest` and `latest-gpu` tags. To get a newer image, restart the Deployment:
 
 ```bash
 kubectl -n qwen-3b rollout restart deploy/qwen-llm-3b
 ```
 
-To remove the Deployment and Service, run `kubectl delete -f k8s/`. This keeps the namespace, the secret and the model files on the node.
+To remove everything except the namespace and the secret, run `kubectl delete -k k8s/gpu` (or `k8s/cpu`). This also deletes the volume claim and usually the downloaded model.
 
 Despite the names `qwen-llm-3b` and `qwen-3b`, the app serves the 1.5B model.
 
@@ -134,6 +155,7 @@ The server keeps no history, so send earlier messages again to continue a conver
 
 | Environment variable | Default | Purpose |
 |---|---|---|
+| `DEVICE` | `auto` | `auto`, `cpu` or `cuda`; see [Run on a GPU](#run-on-a-gpu) |
 | `HF_TOKEN` | not set | Hugging Face token for downloading the model |
 | `MAX_INPUT_TOKENS` | 4096 | Longest accepted prompt |
 | `MODEL_REVISION` | pinned commit | Model version to download |

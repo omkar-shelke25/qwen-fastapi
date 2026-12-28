@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-llm-3b
+  namespace: qwen-3b
+spec:
+  template:
+    spec:
+      containers:
+        - name: qwen-fastapi
+          env:
+            - name: DEVICE
+              value: cpu
