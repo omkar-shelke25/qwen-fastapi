@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
+from huggingface_hub import get_token
 from pydantic import BaseModel, Field
 from transformers import (
     AsyncTextIteratorStreamer,
@@ -64,6 +65,12 @@ class ChatResponse(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # The first start downloads the weights; later starts use the local cache.
+    # huggingface_hub reads HF_TOKEN from the environment by itself.
+    logger.info(
+        "Loading %s (Hugging Face token: %s). The first start downloads about 3 GB; please wait.",
+        MODEL_NAME,
+        "set" if get_token() else "not set",
+    )
     app.state.tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
     app.state.model = (
         AutoModelForCausalLM.from_pretrained(
@@ -72,6 +79,7 @@ async def lifespan(app: FastAPI):
         .to(DEVICE)
         .eval()
     )
+    logger.info("Model loaded on %s", DEVICE)
     yield
 
 
