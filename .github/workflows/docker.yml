@@ -6,8 +6,8 @@ on:
     tags: ["v*"]
     # Kubernetes manifests are not part of the image. Tag pushes ignore this filter.
     paths-ignore: ["k8s/**"]
+  # No path filter here: main requires the build check, which a filtered workflow never reports.
   pull_request:
-    paths-ignore: ["k8s/**"]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      build: ${{ steps.files.outputs.build }}
+    steps:
+      - name: Check whether files outside k8s/ changed
+        id: files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES_API: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          files=$(gh api --paginate "$FILES_API" --jq '.[] | .filename, (.previous_filename // empty)')
+          build=true
+          if [ -n "$files" ] && ! grep -qv '^k8s/' <<< "$files"; then
+            build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    # A skipped job satisfies the required check. Build unless only k8s/ is known to have changed.
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
