@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: qwen-llm
+  namespace: qwen-3b
+  labels:
+    app: qwen-llm
+spec:
+  # Reachable only inside the cluster, because the API has no authentication.
+  type: ClusterIP
+  selector:
+    app: qwen-llm
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
